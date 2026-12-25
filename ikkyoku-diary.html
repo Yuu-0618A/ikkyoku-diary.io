@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1曲日記</title>
+<meta name="claude:search" content="1日に1曲だけ選んで残す音楽日記。曲名とアーティストを入れるとレコードになり、カレンダーに並ぶ。過去の日の記入、選び直し、曲の検索ができる。日ごとに色が変わる大きなレコード盤の画面。Song-a-day diary, music journal.">
+<!-- タブに出る小さなアイコン（黄色いジャケットとレコード） -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%23f7c928%22/%3E%3Ccircle cx=%2232%22 cy=%2232%22 r=%2226%22 fill=%22%23191512%22/%3E%3Cpath d=%22M32 12a20 20 0 0 1 20 20M32 52a20 20 0 0 1-20-20%22 fill=%22none%22 stroke=%22%23fff%22 stroke-opacity=%22.45%22 stroke-width=%223%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2232%22 cy=%2232%22 r=%2212%22 fill=%22%23f7c928%22/%3E%3Ccircle cx=%2232%22 cy=%2232%22 r=%223.5%22 fill=%22%23191512%22/%3E%3C/svg%3E">
+<!-- iPhoneのホーム画面用アイコンと、アプリのように全画面で開く指定 -->
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap">
+<style>
+/* ===== 全体で使う色と文字 ===== */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#191614);--ink:light-dark(#191512,#f6f0e8);--sub:light-dark(#655d56,#b5aca2);--line:light-dark(#ddd6ce,#3b3530);--jacket:#f7c928;--dark:#191512;--display:"Dela Gothic One","Hiragino Kaku Gothic StdN",sans-serif}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New","Hiragino Sans","Yu Gothic UI",sans-serif;overflow-x:clip}
+h1,h2,p{margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:default}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+.wrap{max-width:1120px;margin:auto;padding-inline:max(5vw,16px)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:8px 20px;border:2px solid var(--dark);border-radius:999px;background:none;color:var(--dark);font-weight:700;text-decoration:none}
+.btn.main{background:var(--dark);color:#fff}
+.btn:disabled{opacity:.45}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+/* ===== 上半分：選んだ日の1曲 ===== */
+.today{background:var(--jacket);color:var(--dark);transition:background .5s}
+.today .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,72px);align-items:center;padding-block:clamp(24px,4vw,56px)}
+.today h1{font-size:16px;font-weight:700}
+.date{font:400 clamp(38px,7vw,64px)/1.1 var(--display);margin:4px 0 18px}
+.date small{font-size:.42em;margin-left:.35em}
+.disc{position:relative;width:min(100%,440px);aspect-ratio:1;margin:auto;border-radius:50%;background:conic-gradient(from 20deg,#fff0 0 8%,#fff3 13%,#fff0 18% 58%,#fff2 63%,#fff0 68%),repeating-radial-gradient(circle,#171412 0 3px,#292420 3px 4px);box-shadow:10px 12px 0 #0002}
+.disc.in{animation:drop .6s cubic-bezier(.2,.9,.3,1.1)}
+@keyframes drop{from{transform:translateX(35%) rotate(120deg)}}
+.label{position:absolute;inset:23%;border-radius:50%;background:var(--jacket);display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:11% 9%;transition:background .5s}
+.label b{font:400 clamp(14px,2vw,19px)/1.25 var(--display);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;max-width:86%}
+.label span{font-size:13px;line-height:1.3;max-width:74%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:1.3em}
+.label i{width:14px;height:14px;border-radius:50%;background:var(--bg);box-shadow:inset 1px 2px 0 #0005;flex:none;position:absolute;top:calc(50% - 7px)}
+form label{display:block;font-weight:700;margin-bottom:14px}
+form small{font-weight:400;font-size:14px}
+form input{display:block;width:100%;min-height:50px;margin-top:4px;padding:8px 14px;border:2px solid var(--dark);border-radius:8px;background:#fff;color:var(--dark)}
+/* ジャケット画像と検索の候補 */
+.label img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover}
+.label.art b,.label.art span{visibility:hidden}
+.hits{list-style:none;margin:14px 0 0;padding:0;max-height:330px;overflow-y:auto;background:#fff;border:2px solid var(--dark);border-radius:8px}
+.hits button{display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px;align-items:center;width:100%;padding:8px 10px;border:0;border-bottom:1px solid #ddd6ce;background:none;color:var(--dark);text-align:left;line-height:1.35}
+.hits li:last-child button{border-bottom:0}
+.hits img{width:52px;height:52px;border-radius:4px;background:#e2dcd4}
+.hits b,.hits small{display:block;overflow-wrap:anywhere}
+.note{font-size:14px;margin-top:10px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.song{font:400 clamp(26px,4vw,40px)/1.25 var(--display);overflow-wrap:anywhere}
+.artist{font-size:18px;overflow-wrap:anywhere;margin-top:6px}
+.msg{min-height:1.6em;margin-top:12px;font-size:15px;font-weight:700}
+@media(max-width:640px){.today .wrap{grid-template-columns:minmax(0,1fr);gap:20px}.disc{width:min(78%,300px)}}
+</style>
+
+<section class="today" id="today">
+  <div class="wrap">
+    <div class="disc" id="disc" aria-hidden="true">
+      <div class="label" id="label"><b id="labelTitle"></b><img id="labelArt" alt="" referrerpolicy="no-referrer" hidden><i></i><span id="labelArtist"></span></div>
+    </div>
+    <div>
+      <h1>1曲日記</h1>
+      <p class="date" id="date"></p>
+
+      <!-- 記入フォーム -->
+      <form id="form" autocomplete="off">
+        <label>曲名<input id="title" maxlength="100" required placeholder="この日の1曲"></label>
+        <label>アーティスト <small>（空欄でも大丈夫）</small><input id="artist" maxlength="100" list="artists"></label>
+        <datalist id="artists"></datalist>
+        <div class="row">
+          <button class="btn main" id="save" disabled>この1曲にする</button>
+          <button class="btn" id="find" type="button">曲を探す</button>
+          <button class="btn" id="cancel" type="button" hidden>やめる</button>
+        </div>
+        <p class="note">「曲を探す」を押すと、入力した言葉をAppleに送って探します。</p>
+        <ul class="hits" id="hits" aria-label="見つかった曲" hidden></ul>
+      </form>
+
+      <!-- 記入済みの表示 -->
+      <div id="view" hidden>
+        <p class="song" id="song"></p>
+        <p class="artist" id="by"></p>
+        <div class="row">
+          <a class="btn main" id="listen" target="_blank" rel="noopener noreferrer">YouTubeで探す</a>
+          <a class="btn" id="apple" target="_blank" rel="noopener noreferrer">Apple Musicで探す</a>
+          <button class="btn" id="edit" type="button">選び直す</button>
+          <button class="btn" id="del" type="button">消す</button>
+        </div>
+      </div>
+      <div class="row" id="undoRow" hidden><button class="btn" id="undo" type="button">消した曲を元に戻す</button></div>
+      <p class="msg" id="msg" role="status">読み込んでいます…</p>
+    </div>
+  </div>
+</section>
+
+<style>
+/* ===== 下半分：カレンダーと曲の一覧 ===== */
+.shelf{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(28px,5vw,64px);padding-block:clamp(28px,4vw,56px)}
+.head{display:flex;align-items:center;gap:4px;margin-bottom:12px}
+.head h2{font:400 24px/1.2 var(--display);margin-right:auto}
+.head button{min-width:44px;height:44px;border:0;background:none;font-weight:700;border-radius:8px}
+.head button:disabled{opacity:.3}
+.week,.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.week{font-size:14px;color:var(--sub);text-align:center}
+.cal button{display:flex;flex-direction:column;align-items:center;gap:3px;min-height:72px;padding:5px 2px;border:0;border-top:1px solid var(--line);background:none;font-size:14px}
+.cal button:disabled{color:var(--sub);opacity:.5}
+.cal button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink);border-radius:8px}
+.cal .now{font-weight:700;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:2px}
+.mini{width:36px;height:36px;border-radius:50%;flex:none;background:radial-gradient(circle,#191512 0 8%,var(--c) 10% 42%,#191512 45%);box-shadow:0 0 0 1px var(--line)}
+#q{width:100%;min-height:46px;padding:8px 14px;border:2px solid var(--line);border-radius:8px;background:none}
+.list{list-style:none;margin:8px 0 0;padding:0;max-height:430px;overflow-y:auto}
+.list button{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;min-height:60px;padding:8px 4px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;line-height:1.35}
+.list b,.list small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list small,.list time{font-size:14px;color:var(--sub)}
+.none{color:var(--sub);padding:18px 4px}
+.where{font-size:14px;color:var(--sub);padding-bottom:32px}
+/* バックアップ */
+.backup{border-top:1px solid var(--line);padding-block:24px}
+.backup h2{font:400 20px/1.3 var(--display)}
+.backup p{font-size:15px;margin-top:6px}
+.backup .btn{color:var(--ink);border-color:var(--ink)}
+@media(max-width:640px){.shelf{grid-template-columns:minmax(0,1fr)}.cal button{min-height:66px}}
+</style>
+
+<main class="wrap">
+  <div class="shelf">
+    <section aria-label="カレンダー">
+      <div class="head">
+        <h2 id="month"></h2>
+        <button id="prev" type="button" aria-label="前の月">←</button>
+        <button id="goToday" type="button">今日</button>
+        <button id="next" type="button" aria-label="次の月">→</button>
+      </div>
+      <div class="week" aria-hidden="true"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div>
+      <div class="cal" id="cal"></div>
+    </section>
+    <section aria-label="曲の一覧">
+      <div class="head"><h2 id="listHead"></h2></div>
+      <input id="q" type="search" maxlength="100" placeholder="全部の日記から探す" aria-label="曲名・アーティストで探す">
+      <ul class="list" id="list"></ul>
+    </section>
+  </div>
+  <!-- バックアップ（日記をこのブラウザに保存しているときだけ表示） -->
+  <section class="backup" id="backup" hidden>
+    <h2>バックアップ</h2>
+    <p>日記はこの端末の中だけにあります。ときどき書き出しておくと、機種変更や故障のときに戻せます。</p>
+    <div class="row">
+      <button class="btn" id="exportBtn" type="button">書き出す</button>
+      <button class="btn" id="importBtn" type="button">読み込む</button>
+      <input id="importFile" type="file" accept=".json,application/json" hidden>
+    </div>
+    <p id="backupMsg" role="status"></p>
+  </section>
+  <p class="where" id="where"></p>
+</main>
+
+<script>
+{
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const KEY = 'ikkyoku-diary-v1';               // ブラウザに保存するときの名前
+  const COLORS = ['#f7c928', '#ff8f70', '#7cc4ee', '#84d3b0', '#f5a3c0', '#f79a3a', '#b9a8ee', '#e2d3a4'];
+  const WEEK = '日月火水木金土';
+
+  // ===== 日付の道具 =====
+  const pad = n => String(n).padStart(2, '0');
+  const toKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const toDate = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+  const todayKey = () => toKey(new Date());
+
+  // ===== 画面の状態 =====
+  let songs = {};               // { '2026-12-26': {title, artist} } の形で全部の曲を持つ
+  let day = todayKey();         // いま開いている日
+  let known = day;              // 日付が変わったことに気づくための控え
+  let month = day.slice(0, 7);  // カレンダーに出している月
+  let editing = false;          // 書いている途中かどうか
+  let removed = null;           // 「元に戻す」用に、消した曲を覚えておく
+  let store = null;             // 保存先（準備ができるまでは null）
+  let busy = false;             // 保存中の二度押し防止
+  let picked = null;            // 検索の候補から選んだ曲（ジャケットとリンクつき）
+  let searchNo = 0;             // 何回目の検索か（古い検索結果を捨てるため）
+
+  // ===== 曲名から色を決める（同じ曲はいつも同じ色） =====
+  const colorOf = s => {
+    let h = 0;
+    for (const c of s.title + s.artist) h = (h * 31 + c.codePointAt(0)) >>> 0;
+    return COLORS[h % COLORS.length];
+  };
+
+  // ===== Appleの正しいアドレスかどうかを確かめる =====
+  const appleUrl = (v, okHost) => {
+    if (typeof v !== 'string' || v.length > 600) return '';
+    try {
+      const u = new URL(v);
+      return u.protocol === 'https:' && okHost(u.hostname) ? u.href : '';
+    } catch { return ''; }                       // アドレスの形になっていないとき
+  };
+  // 画像の大きさを変える（Appleの画像は、名前の数字で大きさが決まる）
+  const artSize = (url, n) => url.replace(/\/\d+x\d+([^/]*)$/, `/${n}x${n}$1`);
+
+  // ===== 読み込んだデータの形を確かめる =====
+  const clean = v => {
+    if (!v || typeof v.title !== 'string' || !v.title.trim()) return null;
+    const s = { title: v.title.slice(0, 100), artist: typeof v.artist === 'string' ? v.artist.slice(0, 100) : '' };
+    // リンクと画像は、Appleのアドレスのときだけ残す（知らないサイトを開かないため）
+    const link = appleUrl(v.link, h => h === 'music.apple.com' || h === 'itunes.apple.com');
+    const art = appleUrl(v.art, h => h.endsWith('.mzstatic.com'));
+    if (link) s.link = link;
+    if (art) s.art = art;
+    return s;
+  };
+  const isDay = k => /^\d{4}-\d{2}-\d{2}$/.test(k) && toKey(toDate(k)) === k;
+
+  const say = t => { $('msg').textContent = t; };
+
+  // ===== 部品を作る（文字は textContent で入れるので安全） =====
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  const mini = s => { const e = el('span', 'mini'); e.style.setProperty('--c', colorOf(s)); return e; };
+
+  // ===== レコード盤を描く =====
+  function drawDisc() {
+    const s = songs[day], form = editing || !s;
+    const title = form ? $('title').value.trim() : s.title;
+    const artist = form ? $('artist').value.trim() : s.artist;
+    $('labelTitle').textContent = title || 'まだ無音';
+    $('labelArtist').textContent = artist;
+    $('today').style.setProperty('--jacket', title ? colorOf({ title, artist }) : COLORS[0]);
+    drawArt((form ? picked : s)?.art || '');
+  }
+
+  // ===== レコードの真ん中にジャケットを出す =====
+  function drawArt(url) {
+    const img = $('labelArt'), src = url ? artSize(url, 400) : '';
+    if (img.dataset.src === src) return;         // 同じ画像なら読み直さない
+    img.dataset.src = src;
+    img.hidden = true;                           // 読み込めるまでは曲名を出しておく
+    $('label').classList.remove('art');
+    if (src) img.src = src; else img.removeAttribute('src');
+  }
+  $('labelArt').addEventListener('load', () => { $('labelArt').hidden = false; $('label').classList.add('art'); });
+  $('labelArt').addEventListener('error', () => { $('labelArt').hidden = true; $('label').classList.remove('art'); });
+
+  // ===== 上半分を描く =====
+  function drawDay() {
+    const s = songs[day], d = toDate(day), form = editing || !s;
+    const small = el('small', '', `${WEEK[d.getDay()]}曜日`);
+    $('date').replaceChildren(`${d.getMonth() + 1}月${d.getDate()}日`, small);
+    $('form').hidden = !form;
+    $('view').hidden = form;
+    $('cancel').hidden = !(editing && s);
+    $('undoRow').hidden = !(removed && removed.day === day && !s);
+    $('save').disabled = !store || busy;
+    $('del').disabled = $('edit').disabled = $('undo').disabled = !store || busy;
+    if (s) {
+      $('song').textContent = s.title;
+      $('by').textContent = s.artist;
+      $('listen').href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(`${s.title} ${s.artist}`.trim());
+      // 候補から選んだ曲はその曲を、手入力の曲は検索結果を開く
+      $('apple').textContent = s.link ? 'Apple Musicで聴く' : 'Apple Musicで探す';
+      $('apple').href = s.link || 'https://music.apple.com/jp/search?term=' + encodeURIComponent(`${s.title} ${s.artist}`.trim());
+    }
+    drawDisc();
+  }
+
+  // ===== カレンダーを描く =====
+  function drawCal() {
+    const [y, m] = month.split('-').map(Number), today = todayKey();
+    $('month').textContent = `${y}年${m}月`;
+    $('next').disabled = month >= today.slice(0, 7);
+    const focus = document.activeElement?.dataset?.day;
+    const cells = [];
+    for (let i = 1; i <= new Date(y, m, 0).getDate(); i++) {
+      const k = `${month}-${pad(i)}`, s = songs[k], b = el('button');
+      b.type = 'button';
+      b.dataset.day = k;
+      b.disabled = k > today;                    // 未来の日は選べない
+      b.setAttribute('aria-pressed', k === day);
+      b.setAttribute('aria-label', `${m}月${i}日 ${s ? s.title : '曲なし'}`);
+      if (i === 1) b.style.gridColumnStart = new Date(y, m - 1, 1).getDay() + 1;
+      b.append(el('span', k === today ? 'now' : '', i));
+      if (s) { b.append(mini(s)); b.title = s.title; }
+      cells.push(b);
+    }
+    $('cal').replaceChildren(...cells);
+    if (focus) $('cal').querySelector(`[data-day="${focus}"]`)?.focus();
+  }
+
+  // ===== 曲の一覧を描く =====
+  function drawList() {
+    const q = $('q').value.trim().toLowerCase();
+    const keys = Object.keys(songs).sort().reverse().filter(k => q
+      ? `${songs[k].title} ${songs[k].artist}`.toLowerCase().includes(q)
+      : k.startsWith(month));
+    $('listHead').textContent = q ? `見つかった曲 ${keys.length}` : `${Number(month.slice(5))}月の曲 ${keys.length}`;
+    if (!keys.length) {
+      $('list').replaceChildren(el('li', 'none', q ? '見つかりませんでした。別の言葉で探してみてください。' : 'この月の曲は、まだありません。'));
+      return;
+    }
+    $('list').replaceChildren(...keys.map(k => {
+      const s = songs[k], li = el('li'), b = el('button'), box = el('span');
+      b.type = 'button';
+      b.dataset.day = k;
+      box.append(el('b', '', s.title), el('small', '', s.artist));
+      b.append(mini(s), box, el('time', '', (q ? k.slice(0, 4) + '/' : '') + `${+k.slice(5, 7)}/${+k.slice(8)}`));
+      li.append(b);
+      return li;
+    }));
+  }
+
+  function draw() {
+    drawDay(); drawCal(); drawList();
+    // 一度書いたアーティスト名を候補に出す
+    const names = [...new Set(Object.values(songs).map(s => s.artist).filter(Boolean))];
+    $('artists').replaceChildren(...names.map(n => { const o = el('option'); o.value = n; return o; }));
+  }
+
+  // ===== Appleの公開検索から曲を探す =====
+  // 方法1：ふつうの通信
+  async function askFetch(url) {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 8000);
+    try {
+      const res = await fetch(url, { signal: stop.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+      if (!res.ok) throw new Error('検索の返事がエラーでした: ' + res.status);
+      return await res.json();
+    } finally { clearTimeout(timer); }
+  }
+  // 方法2：方法1が使えないときの、Apple公式の別の受け取り方（JSONP）
+  function askScript(url) {
+    return new Promise((ok, ng) => {
+      const name = 'ikkyokuHit' + Date.now(), tag = el('script');
+      const end = () => { clearTimeout(timer); tag.remove(); window[name] = () => {}; };
+      const timer = setTimeout(() => { end(); ng(new Error('検索が時間切れになりました')); }, 8000);
+      window[name] = data => { end(); ok(data); };
+      tag.onerror = () => { end(); ng(new Error('検索につながりませんでした')); };
+      tag.referrerPolicy = 'no-referrer';
+      tag.src = url + '&callback=' + name;
+      document.head.append(tag);
+    });
+  }
+  function clearHits() {
+    searchNo++;                                  // 途中の検索があれば、結果を使わない
+    $('hits').hidden = true;
+    $('hits').replaceChildren();
+    $('find').disabled = false;
+  }
+  async function findSongs() {
+    const word = `${$('title').value} ${$('artist').value}`.trim();
+    if (!word) { say('曲名かアーティストを入れてから押してください。'); $('title').focus(); return; }
+    clearHits();
+    const no = searchNo;
+    $('find').disabled = true;
+    say('探しています…');
+    const url = 'https://itunes.apple.com/search?' + new URLSearchParams({ term: word, country: 'jp', lang: 'ja_jp', media: 'music', entity: 'song', limit: '15' });
+    try {
+      let data;
+      try { data = await askFetch(url); } catch (e) { console.error(e); if (no !== searchNo) return; data = await askScript(url); }
+      if (no !== searchNo) return;               // その間に別の操作をしていたら何もしない
+      const found = (Array.isArray(data?.results) ? data.results : [])
+        .map(x => ({ song: clean({ title: x?.trackName, artist: x?.artistName, link: x?.trackViewUrl, art: x?.artworkUrl100 }), album: typeof x?.collectionName === 'string' ? x.collectionName : '' }))
+        .filter(x => x.song);
+      $('hits').replaceChildren(...found.map(({ song, album }) => {
+        const li = el('li'), b = el('button'), img = el('img'), box = el('span');
+        b.type = 'button';
+        img.alt = '';
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        if (song.art) img.src = song.art;
+        box.append(el('b', '', song.title), el('small', '', [song.artist, album].filter(Boolean).join(' / ')));
+        b.append(img, box);
+        b.addEventListener('click', () => {
+          picked = song;
+          editing = true;
+          $('title').value = song.title;
+          $('artist').value = song.artist;
+          clearHits();
+          say('よければ「この1曲にする」を押してください。');
+          drawDay();
+          $('save').focus({ preventScroll: true });
+          $('today').scrollIntoView({ behavior: 'smooth' });
+        });
+        li.append(b);
+        return li;
+      }));
+      $('hits').hidden = !found.length;
+      say(found.length ? `${found.length}曲見つかりました。1曲選んでください。` : '見つかりませんでした。言葉を変えるか、このまま手入力で残せます。');
+    } catch (e) {
+      console.error(e);
+      if (no === searchNo) say('検索できませんでした。このまま手入力で残せます。');
+    } finally {
+      if (no === searchNo) $('find').disabled = false;
+    }
+  }
+  $('find').addEventListener('click', findSongs);
+
+  // ===== 日を開く =====
+  function openDay(k) {
+    day = k; month = k.slice(0, 7); editing = false; picked = null;
+    clearHits();
+    $('title').value = $('artist').value = '';
+    if (store) say('');
+    draw();
+  }
+
+  // ===== 保存・削除をまとめて行う（失敗したら画面で知らせる） =====
+  async function run(job, ok) {
+    if (!store || busy) return;
+    busy = true; drawDay();
+    try {
+      await job();
+      say(ok);
+    } catch (e) {
+      console.error(e);
+      say(e?.code === 'quota_exceeded' || e?.name === 'QuotaExceededError'
+        ? '保存場所がいっぱいで、保存できませんでした。'
+        : 'うまくいきませんでした。少し待ってから、もう一度押してください。');
+    } finally {
+      busy = false; draw();
+    }
+  }
+
+  // ===== ボタンなどの操作 =====
+  $('form').addEventListener('submit', e => {
+    e.preventDefault();
+    const k = day, s = clean({ title: $('title').value.trim(), artist: $('artist').value.trim(), link: picked?.link, art: picked?.art });
+    if (!s) { say('曲名を入れてください。'); $('title').focus(); return; }
+    run(async () => {
+      await store.set(k, s);
+      songs[k] = s;
+      if (removed?.day === k) removed = null;
+      if (day === k) {
+        editing = false;
+        picked = null;
+        clearHits();
+        $('title').value = $('artist').value = '';
+        $('disc').classList.remove('in');
+        void $('disc').offsetWidth;              // 動きを最初から再生するため
+        $('disc').classList.add('in');
+      }
+    }, '残しました。');
+  });
+  for (const id of ['title', 'artist']) $(id).addEventListener('input', () => {
+    editing = !!songs[day] || !!($('title').value || $('artist').value);
+    picked = null;                               // 文字を書き換えたら、選んだ曲とは別の曲とみなす
+    drawDisc();
+  });
+  $('edit').addEventListener('click', () => {
+    editing = true;
+    picked = songs[day].link || songs[day].art ? songs[day] : null;
+    $('title').value = songs[day].title;
+    $('artist').value = songs[day].artist;
+    say(''); drawDay();
+    $('title').focus();
+  });
+  $('cancel').addEventListener('click', () => openDay(day));
+  $('del').addEventListener('click', () => {
+    const k = day, s = songs[k];
+    run(async () => { await store.del(k); delete songs[k]; removed = { day: k, song: s }; }, '消しました。');
+  });
+  $('undo').addEventListener('click', () => {
+    if (!removed) return;
+    const { day: k, song } = removed;
+    run(async () => { await store.set(k, song); songs[k] = song; removed = null; editing = false; }, '元に戻しました。');
+  });
+  for (const id of ['cal', 'list']) $(id).addEventListener('click', e => {
+    const b = e.target.closest('[data-day]');
+    if (!b) return;
+    openDay(b.dataset.day);
+    // 一覧やスマホから開いたときは、上のレコードまで戻る
+    if (id === 'list' || innerWidth <= 640) $('today').scrollIntoView({ behavior: 'smooth' });
+  });
+  const moveMonth = n => {
+    const [y, m] = month.split('-').map(Number);
+    month = toKey(new Date(y, m - 1 + n, 1)).slice(0, 7);
+    drawCal(); drawList();
+  };
+  $('prev').addEventListener('click', () => moveMonth(-1));
+  $('next').addEventListener('click', () => moveMonth(1));
+  $('goToday').addEventListener('click', () => openDay(todayKey()));
+  $('q').addEventListener('input', drawList);
+
+  // ===== 開いたまま日付が変わったら、新しい日に進む（書いている途中は動かさない） =====
+  const tick = () => {
+    const now = todayKey();
+    if (now === known) return;
+    const wasToday = day === known;
+    known = now;
+    if (wasToday && !editing) openDay(now); else drawCal();
+  };
+  setInterval(tick, 30000);
+  document.addEventListener('visibilitychange', tick);
+
+  // ===== バックアップの書き出しと読み込み =====
+  function setupBackup(read, change) {
+    const tell = t => { $('backupMsg').textContent = t; };
+    $('backup').hidden = false;
+
+    // 書き出す：iPhoneでは共有メニュー、使えない環境ではダウンロードになる
+    $('exportBtn').addEventListener('click', async () => {
+      try {
+        const all = read(), count = Object.keys(all).length;
+        if (!count) { tell('まだ曲がないので、書き出すものがありません。'); return; }
+        const text = JSON.stringify({ app: 'ikkyoku-diary', version: 1, songs: all }, null, 2);
+        const file = new File([text], `ikkyoku-diary-${todayKey()}.json`, { type: 'application/json' });
+        if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file] });
+            tell(`${count}曲を書き出しました。`);
+            return;
+          } catch (e) {
+            if (e.name === 'AbortError') { tell('書き出しをやめました。'); return; }
+            console.error(e);                    // 共有できないときは、下のダウンロードに進む
+          }
+        }
+        const url = URL.createObjectURL(file), a = el('a');
+        a.href = url;
+        a.download = file.name;
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        tell(`${count}曲のファイルを作りました。保存できたか確かめてください。`);
+      } catch (e) {
+        console.error(e);
+        tell('書き出せませんでした。もう一度試してください。');
+      }
+    });
+
+    // 読み込む：今ある日記は上書きせず、曲がない日だけを足す
+    $('importBtn').addEventListener('click', () => $('importFile').click());
+    $('importFile').addEventListener('change', async e => {
+      const file = e.target.files[0];
+      e.target.value = '';                       // 同じファイルをもう一度選べるようにする
+      if (!file) return;
+      if (file.size > 5000000) { tell('ファイルが大きすぎます。書き出したファイルか確かめてください。'); return; }
+      let data;
+      try { data = JSON.parse(await file.text()); } catch (err) { console.error(err); }
+      if (data?.app !== 'ikkyoku-diary' || !data.songs || typeof data.songs !== 'object') {
+        tell('1曲日記のバックアップではないようです。日記は変わっていません。');
+        return;
+      }
+      try {
+        let added = 0, kept = 0;
+        change(all => {
+          for (const [k, v] of Object.entries(data.songs)) {
+            const s = clean(v);
+            if (!s || !isDay(k) || k > todayKey()) continue;
+            if (all[k]) kept++; else { all[k] = s; added++; }
+          }
+        });
+        songs = read();
+        draw();
+        tell(`${added}曲を読み込みました。` + (kept ? `すでに曲がある${kept}日は、今の日記を残しました。` : ''));
+      } catch (err) {
+        console.error(err);
+        tell('保存できませんでした。日記は変わっていません。');
+      }
+    });
+  }
+
+  // ===== 保存先その1：このブラウザの中（ファイルを直接開いたとき） =====
+  function useLocal() {
+    const read = () => {
+      const out = {}, raw = JSON.parse(localStorage.getItem(KEY) || '{}');
+      for (const [k, v] of Object.entries(raw)) { const s = clean(v); if (isDay(k) && s) out[k] = s; }
+      return out;
+    };
+    const change = f => { const all = read(); f(all); localStorage.setItem(KEY, JSON.stringify(all)); };
+    try {
+      songs = read();
+      store = { set: async (k, s) => change(a => { a[k] = s; }), del: async k => change(a => { delete a[k]; }) };
+      setupBackup(read, change);
+      say('');
+      $('where').textContent = '日記はこのブラウザの中に保存されます。ブラウザの閲覧データを消すと、日記も消えます。';
+      addEventListener('storage', e => { if (e.key === KEY) { try { songs = read(); draw(); } catch (err) { console.error(err); } } });
+    } catch (e) {
+      console.error(e);
+      say('保存した日記を読み込めませんでした。ブラウザの設定で、保存が止められていないか確かめてください。');
+    }
+    draw();
+  }
+
+  // ===== 保存先その2：Claude上のページ（自分だけが読める場所） =====
+  async function useCloud() {
+    const slow = setTimeout(() => say('まだ保存場所につながりません。このままお待ちください。'), 10000);
+    try {
+      const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
+      const id = db && user ? await user.id() : null;
+      if (!id) { clearTimeout(slow); useLocal(); return; }
+      const col = db.collection('data/users/' + id);
+      col.onSnapshot(snap => {
+        const next = {};
+        for (const d of snap.docs) { const s = clean(d.data()); if (isDay(d.id) && s) next[d.id] = s; }
+        songs = next;
+        if (!snap.metadata.fromCache && !store) {
+          clearTimeout(slow);
+          store = { set: (k, s) => col.doc(k).set({ title: s.title, artist: s.artist }), del: k => col.doc(k).delete() };
+          say('');
+          $('where').textContent = '日記はあなたのClaudeアカウントに紐づけて保存され、ほかの人には見えません。';
+        }
+        draw();
+      }, e => {
+        console.error(e);
+        clearTimeout(slow);
+        store = null;
+        say('保存場所とのつながりが切れました。ページを開き直してください。');
+        drawDay();
+      });
+    } catch (e) {
+      console.error(e);
+      clearTimeout(slow);
+      say('保存場所につながりませんでした。ページを開き直してください。');
+    }
+  }
+
+  // ===== はじめる（ページが更新されても、書きかけを戻す） =====
+  function start(d) {
+    if (d && isDay(d.day || '') && d.day <= todayKey()) {
+      day = d.day; month = day.slice(0, 7); editing = !!d.editing;
+      $('title').value = d.title || ''; $('artist').value = d.artist || '';
+    }
+    draw();
+    if (window.claude?.use) useCloud(); else useLocal();
+  }
+  const hot = window.claude?.hot;
+  hot?.snapshot?.(() => ({ day, editing, title: $('title').value, artist: $('artist').value }));
+  if (hot?.ready) hot.ready(start); else start(hot?.data);
+}
+</script>
+</body>
+</html>
