@@ -1,0 +1,1 @@
+# ikkyoku-diary.io
