@@ -368,7 +368,8 @@ form input{display:block;width:100%;min-height:50px;margin-top:4px;padding:8px 1
     const no = searchNo;
     $('find').disabled = true;
     say('探しています…');
-    const url = 'https://itunes.apple.com/search?' + new URLSearchParams({ term: word, country: 'jp', lang: 'ja_jp', media: 'music', entity: 'song', limit: '15' });
+    // media=music を付けると、iPhoneではミュージックアプリに転送されて失敗するため付けない
+    const url = 'https://itunes.apple.com/search?' + new URLSearchParams({ term: word, country: 'jp', lang: 'ja_jp', entity: 'song', limit: '15' });
     try {
       let data;
       try { data = await askFetch(url); } catch (e) { console.error(e); if (no !== searchNo) return; data = await askScript(url); }
