@@ -58,6 +58,11 @@ form input{display:block;width:100%;min-height:50px;margin-top:4px;padding:8px 1
 .hits li:last-child button{border-bottom:0}
 .hits img{width:52px;height:52px;border-radius:4px;background:#e2dcd4}
 .hits b,.hits small{display:block;overflow-wrap:anywhere}
+/* 試聴 */
+#play{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:50%;background:none}
+.disc.spin .label{animation:spin 4s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.playmsg{min-height:1.6em;margin-top:18px;text-align:center;font-size:14px;font-weight:700}
 /* 気持ち */
 form textarea{display:block;width:100%;min-height:76px;margin-top:4px;padding:10px 14px;border:2px solid var(--dark);border-radius:8px;background:#fff;color:var(--dark);font:inherit;font-weight:400;resize:vertical}
 .findrow{margin:0 0 20px}
@@ -79,8 +84,12 @@ form textarea{display:block;width:100%;min-height:76px;margin-top:4px;padding:10
 
 <section class="today" id="today">
   <div class="wrap">
-    <div class="disc" id="disc" aria-hidden="true">
-      <div class="label" id="label"><b id="labelTitle"></b><img id="labelArt" alt="" referrerpolicy="no-referrer" hidden><i></i><span id="labelArtist"></span></div>
+    <div>
+    <div class="disc" id="disc">
+      <div class="label" id="label" aria-hidden="true"><b id="labelTitle"></b><img id="labelArt" alt="" referrerpolicy="no-referrer" hidden><i></i><span id="labelArtist"></span></div>
+      <button id="play" type="button" aria-label="試聴する" disabled></button>
+    </div>
+    <p class="playmsg" id="playMsg" role="status"></p>
     </div>
     <div>
       <h1>1曲日記</h1>
@@ -253,6 +262,8 @@ form textarea{display:block;width:100%;min-height:76px;margin-top:4px;padding:10
     const art = appleUrl(v.art, h => h.endsWith('.mzstatic.com'));
     if (link) s.link = link;
     if (art) s.art = art;
+    const preview = appleUrl(v.preview, h => h.endsWith('.itunes.apple.com'));
+    if (preview) s.preview = preview;
     if (typeof v.mood === 'string' && Object.hasOwn(MOODS, v.mood)) s.mood = v.mood;
     if (typeof v.memo === 'string' && v.memo.trim()) s.memo = v.memo.trim().slice(0, 100);
     return s;
@@ -319,6 +330,7 @@ form textarea{display:block;width:100%;min-height:76px;margin-top:4px;padding:10
     $('labelArtist').textContent = artist;
     $('today').style.setProperty('--jacket', title ? colorOf({ title, artist }) : COLORS[0]);
     drawArt((form ? picked : s)?.art || '');
+    syncPlay();
   }
 
   // ===== レコードの真ん中にジャケットを出す =====
@@ -458,7 +470,7 @@ form textarea{display:block;width:100%;min-height:76px;margin-top:4px;padding:10
       try { data = await askFetch(url); } catch (e) { console.error(e); if (no !== searchNo) return; data = await askScript(url); }
       if (no !== searchNo) return;               // その間に別の操作をしていたら何もしない
       const found = (Array.isArray(data?.results) ? data.results : [])
-        .map(x => ({ song: clean({ title: x?.trackName, artist: x?.artistName, link: x?.trackViewUrl, art: x?.artworkUrl100 }), album: typeof x?.collectionName === 'string' ? x.collectionName : '' }))
+        .map(x => ({ song: clean({ title: x?.trackName, artist: x?.artistName, link: x?.trackViewUrl, art: x?.artworkUrl100, preview: x?.previewUrl }), album: typeof x?.collectionName === 'string' ? x.collectionName : '' }))
         .filter(x => x.song);
       $('hits').replaceChildren(...found.map(({ song, album }) => {
         const li = el('li'), b = el('button'), img = el('img'), box = el('span');
@@ -494,8 +506,105 @@ form textarea{display:block;width:100%;min-height:76px;margin-top:4px;padding:10
   }
   $('find').addEventListener('click', findSongs);
 
+  // ===== レコードをタップして試聴する =====
+  const PLAY_SECONDS = 30;                       // 流す長さ（秒）
+  const player = new Audio();
+  player.preload = 'none';
+  let playNo = 0;                                // 何回目の再生か（古い問い合わせの結果を捨てるため）
+  let playState = '';                            // '' / 'wait'（準備中） / 'on'（再生中）
+  let playKey = '';                              // どの曲を扱っているか
+  let playNote = '';                             // うまくいかなかったときの案内
+
+  // いまレコードに出ている、検索で選んだ曲（手入力の曲なら null）
+  const nowSong = () => {
+    const s = editing || !songs[day] ? picked : songs[day];
+    return s && (s.preview || trackId(s)) ? s : null;
+  };
+  // Apple Musicのリンクから、曲の番号を取り出す
+  function trackId(s) {
+    try { return new URL(s.link).searchParams.get('i')?.match(/^\d{1,20}$/)?.[0] || ''; } catch { return ''; }
+  }
+  const songKey = s => s ? `${s.title}\n${s.artist}\n${s.link || ''}` : '';
+
+  function stopPlay() {
+    playNo++;
+    playState = '';
+    player.pause();
+    syncPlay();
+  }
+  // 画面を今の状態に合わせる。曲が変わっていたら止める
+  function syncPlay() {
+    const s = nowSong(), key = songKey(s);
+    if (key !== playKey) {
+      playKey = key;
+      playNote = '';
+      if (playState) { playNo++; playState = ''; player.pause(); }
+    }
+    $('play').disabled = !s;
+    $('play').setAttribute('aria-label', playState ? '試聴を止める' : '試聴する');
+    $('disc').classList.toggle('spin', playState === 'on');
+    const text = !s ? '' : playState === 'on' ? '試聴中。タップで止まります'
+      : playState === 'wait' ? '準備しています…' : playNote || `レコードをタップで${PLAY_SECONDS}秒試聴`;
+    if ($('playMsg').textContent !== text) $('playMsg').textContent = text;
+  }
+  // 試聴音源の場所をAppleに問い合わせる
+  async function askPreview(s) {
+    const id = trackId(s);
+    if (!id) return '';
+    const url = 'https://itunes.apple.com/lookup?' + new URLSearchParams({ id, country: 'jp' });
+    let data;
+    try { data = await askFetch(url); } catch (e) { console.error(e); data = await askScript(url); }
+    return clean({ title: 'x', preview: data?.results?.[0]?.previewUrl })?.preview || '';
+  }
+  // 見つけた音源の場所を日記にも残す（次からすぐ流せるように）
+  async function keepPreview(k, key, preview) {
+    if (picked && songKey(picked) === key) picked = { ...picked, preview };
+    if (!store || busy || songKey(songs[k]) !== key) return;
+    const s = { ...songs[k], preview };
+    try { await store.set(k, s); songs[k] = s; } catch (e) { console.error(e); }
+  }
+  async function startPlay() {
+    const s = nowSong();
+    if (!s) return;
+    const no = ++playNo, k = day, key = songKey(s);
+    playNote = '';
+    playState = 'wait';
+    syncPlay();
+    // 1回目は保存してある場所、だめなら問い合わせた場所で流す
+    for (const fresh of s.preview ? [false, true] : [true]) {
+      try {
+        const url = fresh ? await askPreview(s) : s.preview;
+        if (no !== playNo) return;
+        if (!url) { playNote = 'この曲は試聴できません'; break; }
+        if (fresh) await keepPreview(k, key, url);
+        if (no !== playNo) return;
+        player.src = url;
+        await player.play();
+        if (no !== playNo) return;
+        playState = 'on';
+        syncPlay();
+        return;
+      } catch (e) {
+        if (no !== playNo) return;
+        console.error(e);
+        // iPhoneは、タップから時間がたつと音を止めることがある
+        if (e?.name === 'NotAllowedError') { playNote = '準備できました。もう一度タップしてください'; break; }
+        playNote = '試聴できませんでした。通信を確かめてください';
+      }
+    }
+    playState = '';
+    syncPlay();
+  }
+  $('play').addEventListener('click', () => { if (playState) stopPlay(); else startPlay(); });
+  player.addEventListener('timeupdate', () => { if (playState === 'on' && player.currentTime >= PLAY_SECONDS) stopPlay(); });
+  player.addEventListener('ended', stopPlay);
+  player.addEventListener('pause', () => { if (playState === 'on') stopPlay(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && playState) stopPlay(); });
+  addEventListener('pagehide', () => { if (playState) stopPlay(); });
+
   // ===== 日を開く =====
   function openDay(k) {
+    stopPlay();
     day = k; month = k.slice(0, 7); editing = false;
     resetForm();
     if (store) say('');
@@ -522,7 +631,7 @@ form textarea{display:block;width:100%;min-height:76px;margin-top:4px;padding:10
   // ===== ボタンなどの操作 =====
   $('form').addEventListener('submit', e => {
     e.preventDefault();
-    const k = day, s = clean({ title: $('title').value.trim(), artist: $('artist').value.trim(), link: picked?.link, art: picked?.art, mood, memo: $('memo').value });
+    const k = day, s = clean({ title: $('title').value.trim(), artist: $('artist').value.trim(), link: picked?.link, art: picked?.art, preview: picked?.preview, mood, memo: $('memo').value });
     if (!s) { say('曲名を入れてください。'); $('title').focus(); return; }
     run(async () => {
       await store.set(k, s);
